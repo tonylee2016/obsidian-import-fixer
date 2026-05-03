@@ -49,7 +49,7 @@ This handles the case where a previous import-cleanup run renamed folders but cr
 
 ## Install (manual)
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest [Release](https://github.com/tonylee2016/obsidian-import-fixer/releases).
+1. Download `main.js` and `manifest.json` from the latest [Release](https://github.com/tonylee2016/obsidian-import-fixer/releases).
 2. Drop them into `<vault>/.obsidian/plugins/import-fixer/`.
 3. Enable **Import Fixer** in Settings → Community plugins.
 
