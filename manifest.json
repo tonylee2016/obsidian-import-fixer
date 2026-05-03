@@ -1,0 +1,10 @@
+{
+  "id": "import-fixer",
+  "name": "Import Fixer",
+  "version": "1.0.0",
+  "minAppVersion": "0.15.0",
+  "description": "Cleans up web-clipped notes (Evernote, Reddit, Zhihu, etc.): repairs broken resource links and shrinks oversized header favicons, avatars, and UI icons.",
+  "author": "Tony Lee",
+  "authorUrl": "https://github.com/tonylee2016",
+  "isDesktopOnly": false
+}
