@@ -8,7 +8,13 @@ Cleans up notes imported into Obsidian from web clippers (Evernote, etc.). Targe
 - `_resources/<long ugly name>.resources/` folders left behind by Evernote import
 - Broken `![[…/X.resources/file.ext]]` links pointing at folders that have since been renamed
 
+
+## sample document
+
 <img width="785" height="673" alt="image" src="https://github.com/user-attachments/assets/48a9ab7d-a931-44e8-8057-134da972be31" />
+
+
+
 <img width="744" height="786" alt="image" src="https://github.com/user-attachments/assets/72f2fd95-e311-4d92-a35b-524d55c1da03" />
 
 
