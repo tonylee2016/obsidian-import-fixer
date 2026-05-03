@@ -1,11 +1,82 @@
-const { Plugin, Notice, TFile } = require('obsidian');
+const { Plugin, Notice, Modal, PluginSettingTab, Setting } = require('obsidian');
 
 // Set to true to log per-link decisions to the developer console.
 const DEBUG = false;
 const log = (...args) => { if (DEBUG) console.log('[ImportFixer]', ...args); };
 
+const DEFAULT_SETTINGS = {
+  skipConfirmation: false,
+};
+
+// ───────────────────────────────────────────────────────────────
+// Confirmation modal
+// ───────────────────────────────────────────────────────────────
+class ConfirmModal extends Modal {
+  constructor(app, title, message, onResult) {
+    super(app);
+    this.title = title;
+    this.message = message;
+    this.onResult = onResult;
+    this.result = false;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl('h3', { text: this.title });
+    contentEl.createEl('p', { text: this.message });
+
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+
+    const cancelBtn = buttons.createEl('button', { text: 'Cancel' });
+    cancelBtn.addEventListener('click', () => { this.result = false; this.close(); });
+
+    const okBtn = buttons.createEl('button', { text: 'Continue', cls: 'mod-warning' });
+    okBtn.addEventListener('click', () => { this.result = true; this.close(); });
+  }
+
+  onClose() {
+    this.contentEl.empty();
+    this.onResult(this.result);
+  }
+}
+
+// ───────────────────────────────────────────────────────────────
+// Settings tab
+// ───────────────────────────────────────────────────────────────
+class ImportFixerSettingTab extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+
+    new Setting(containerEl)
+      .setName('Skip confirmation prompts')
+      .setDesc('Run destructive commands (Repair broken resource links, Auto-fix) without asking for confirmation. Off by default.')
+      .addToggle(t => t
+        .setValue(this.plugin.settings.skipConfirmation)
+        .onChange(async (value) => {
+          this.plugin.settings.skipConfirmation = value;
+          await this.plugin.saveSettings();
+        }));
+  }
+}
+
 module.exports = class ImportFixer extends Plugin {
   async onload() {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.addSettingTab(new ImportFixerSettingTab(this.app, this));
+
+    // Returns a promise that resolves to true (proceed) or false (cancel).
+    // Skips the modal entirely if the user has opted in via settings.
+    const confirm = (title, message) => new Promise((resolve) => {
+      if (this.settings.skipConfirmation) { resolve(true); return; }
+      new ConfirmModal(this.app, title, message, resolve).open();
+    });
 
     // ─────────────────────────────────────────────────────────────
     // Helpers — pure transforms or async ops on note content
@@ -165,7 +236,15 @@ module.exports = class ImportFixer extends Plugin {
         const orig = await this.app.vault.read(f);
         const r = await repairResourceLinksInContent(this.app.vault, f.parent.path, orig);
         if (r.noResourcesFolder) { new Notice('No _resources folder found'); return; }
-        if (r.fixed > 0) await this.app.vault.modify(f, r.content);
+        if (r.fixed === 0) { new Notice('No broken links to repair'); return; }
+
+        const ok = await confirm(
+          'Repair broken resource links',
+          `Rewrite ${r.fixed} link(s) across ${r.foldersRemapped} folder(s) in "${f.name}"? This modifies the note in place — back up your vault if you haven't.`
+        );
+        if (!ok) { new Notice('Cancelled'); return; }
+
+        await this.app.vault.modify(f, r.content);
         new Notice(`✅ Repaired ${r.fixed} link(s) across ${r.foldersRemapped} folder(s)`);
       }
     });
@@ -189,7 +268,7 @@ module.exports = class ImportFixer extends Plugin {
     // (Strip embedded icons is selection-only and not run automatically.)
     this.addCommand({
       id: 'auto-fix-current',
-      name: 'Auto-fix current note (all fixes)',
+      name: 'Auto-fix current note (repair + shrink)',
       callback: async () => {
         const f = this.app.workspace.getActiveFile();
         if (!f) { new Notice('No active file'); return; }
@@ -203,12 +282,23 @@ module.exports = class ImportFixer extends Plugin {
         content = s.content;
         const shrunk = s.changed;
 
-        const totalChanges = repaired + shrunk;
-        if (totalChanges > 0) await this.app.vault.modify(f, content);
+        if (repaired === 0 && shrunk === 0) { new Notice('Nothing to fix'); return; }
+
+        const ok = await confirm(
+          'Auto-fix current note',
+          `Repair ${repaired} broken link(s) and shrink ${shrunk} icon(s) in "${f.name}"? This modifies the note in place.`
+        );
+        if (!ok) { new Notice('Cancelled'); return; }
+
+        await this.app.vault.modify(f, content);
         log(`auto-fix: repaired=${repaired} shrunk=${shrunk}`);
         new Notice(`✅ Auto-fix: repaired ${repaired}, shrunk ${shrunk}`);
       }
     });
 
+  }
+
+  async saveSettings() {
+    await this.saveData(this.settings);
   }
 }
